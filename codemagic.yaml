@@ -6,21 +6,30 @@ workflows:
     scripts:
       - name: Build Unsigned IPA
         script: |
+          set -e
           cd ios
           if [ -f "Project.swift" ]; then
             tuist generate --no-open
           fi
-          XCODE_PROJ=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
-          XCODE_WORK=$(find . -maxdepth 2 -name "*.xcworkspace" | head -n 1)
+          if [ -f "Podfile" ]; then
+            pod install
+          fi
+          XCODE_WORK=$(find . -maxdepth 3 -name "*.xcworkspace" ! -path "*xcodeproj*" | head -n 1)
+          XCODE_PROJ=$(find . -maxdepth 3 -name "*.xcodeproj" | head -n 1)
           if [ -n "$XCODE_WORK" ]; then
             SCHEME=$(xcodebuild -list -workspace "$XCODE_WORK" | awk '/Schemes:/,0' | sed -n '2p' | xargs)
-            xcodebuild -workspace "$XCODE_WORK" -scheme "$SCHEME" -configuration Release -sdk iphoneos CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO archive -archivePath build/app.xcarchive
+            xcodebuild -workspace "$XCODE_WORK" -scheme "$SCHEME" -configuration Release -sdk iphoneos CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/build_out" build
           else
             SCHEME=$(xcodebuild -list -project "$XCODE_PROJ" | awk '/Schemes:/,0' | sed -n '2p' | xargs)
-            xcodebuild -project "$XCODE_PROJ" -scheme "$SCHEME" -configuration Release -sdk iphoneos CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO archive -archivePath build/app.xcarchive
+            xcodebuild -project "$XCODE_PROJ" -scheme "$SCHEME" -configuration Release -sdk iphoneos CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/build_out" build
           fi
-          mkdir -p build/Payload
-          cp -r build/app.xcarchive/Products/Applications/*.app build/Payload/
-          cd build && zip -r ../SaglikRehberi.ipa Payload
+          APP_PATH=$(find "$PWD/build_out" -maxdepth 2 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "HATA: .app dosyasi olusmadi!"
+            exit 1
+          fi
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -r SaglikRehberi.ipa Payload
     artifacts:
-      - ios/*.ipa
+      - ios/SaglikRehberi.ipa

@@ -1,0 +1,26 @@
+workflows:
+  ios-unsigned-build:
+    name: iOS Unsigned IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    scripts:
+      - name: Build Unsigned IPA
+        script: |
+          cd ios
+          if [ -f "Project.swift" ]; then
+            tuist generate --no-open
+          fi
+          XCODE_PROJ=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          XCODE_WORK=$(find . -maxdepth 2 -name "*.xcworkspace" | head -n 1)
+          if [ -n "$XCODE_WORK" ]; then
+            SCHEME=$(xcodebuild -list -workspace "$XCODE_WORK" | awk '/Schemes:/,0' | sed -n '2p' | xargs)
+            xcodebuild -workspace "$XCODE_WORK" -scheme "$SCHEME" -configuration Release -sdk iphoneos CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO archive -archivePath build/app.xcarchive
+          else
+            SCHEME=$(xcodebuild -list -project "$XCODE_PROJ" | awk '/Schemes:/,0' | sed -n '2p' | xargs)
+            xcodebuild -project "$XCODE_PROJ" -scheme "$SCHEME" -configuration Release -sdk iphoneos CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO archive -archivePath build/app.xcarchive
+          fi
+          mkdir -p build/Payload
+          cp -r build/app.xcarchive/Products/Applications/*.app build/Payload/
+          cd build && zip -r ../SaglikRehberi.ipa Payload
+    artifacts:
+      - ios/*.ipa
